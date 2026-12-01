@@ -1,0 +1,6 @@
+streamlit
+Authlib
+psycopg2-binary
+sqlalchemy
+pandas
+plotly
