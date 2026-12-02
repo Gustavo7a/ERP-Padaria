@@ -3,4 +3,4 @@ Authlib
 psycopg2-binary
 sqlalchemy
 pandas
-plotly
+plotlyhttpx
