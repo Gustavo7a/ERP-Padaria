@@ -2,59 +2,150 @@ import streamlit as st
 from services.auth_service import exigir_autenticacao
 from repositories import cadastros_repo as repo
 
-st.set_page_config(page_title="Cadastros", page_icon= "📋", layout="wide")
+st.set_page_config(page_title="Cadastros | ERP Padaria", page_icon="📋", layout="wide")
 exigir_autenticacao()
 
-st.title("📋 Cadastros")
-st.caption("Gerenciamento de insumos, produtos acabads, fichas tecnicas, fornecedores e clientes.")
+LABELS_UNIDADE = {
+    "kg": "kg (Quilograma)",
+    "g": "g (Grama)",
+    "L": "L (Litro)",
+    "ml": "ml (Mililitro)",
+    "un": "un (Unidade)",
+}
+
+
+def _config_input_medida(unidade: str) -> dict:
+    """Define passo, formato numérico e exemplo amigável conforme a unidade selecionada."""
+    if unidade == "un":
+        return {"step": 1.0, "min": 1.0, "format": "%.0f", "exemplo": "Ex: 10 un"}
+    if unidade in ("g", "ml"):
+        return {"step": 50.0, "min": 1.0, "format": "%.0f", "exemplo": f"Ex: 250 {unidade}"}
+    return {"step": 0.25, "min": 0.01, "format": "%.2f", "exemplo": f"Ex: 1.50 {unidade}"}
+
+
+def _formatar_qtd(valor, unidade: str) -> str:
+    num = float(valor or 0)
+    texto_num = f"{num:.3f}".rstrip("0").rstrip(".")
+    return f"{texto_num} {unidade}"
+
+
+st.title("📋 Módulo de Cadastros Base")
+st.caption("Gerenciamento de insumos, produtos acabados, fichas técnicas, fornecedores e clientes.")
 
 tab_itens, tab_ficha, tab_fornecedores, tab_clientes = st.tabs([
-    "Insumos & Produtos",
-    "Fichas Técnicas",
-    "Fornecedores", 
-    "Clientes"
+    "🌾 Insumos & Produtos",
+    "📜 Ficha Técnica (Receitas)",
+    "🚚 Fornecedores",
+    "👥 Clientes",
 ])
 
-# ABA 1 - INSUMOS & PRODUTOS
+
+# ABA 1: INSUMOS E PRODUTOS ACABADOS
 
 with tab_itens:
     col_form, col_lista = st.columns([1, 2], gap="large")
 
     with col_form:
-        st.subheader("Novo Item")
+        st.subheader("Novo Cadastro")
         tipo_item = st.radio(
-            "Categoria do Item", 
+            "O que deseja cadastrar?",
             options=["INSUMO", "PRODUTO_ACABADO"],
-            format_func=lambda x: "Insumo" if x == "INSUMO" else "Produto Acabado", 
-            horizontal=True
+            format_func=lambda x: "🌾 Insumo (Matéria-Prima)" if x == "INSUMO" else "🥖 Produto Acabado (Vitrine)",
+            horizontal=True,
         )
 
-        with st.form("form_novo_item", clear_on_submit=True):
-            nome_item = st.text_input("Nome *", placeholder="Ex: Farinha de Trigo Tipo 1 ou Pão Francês")
-            unidade = st.selectbox("Unidade de Medida *", ["kg", "g", "L", "ml", "un"])
-            estoque_min = st.number_input("Estoque Mínimo de Alerta", min_value=0.0, step=0.1, format="%.3f")
+        unidades_disponiveis = ["kg", "g", "L", "ml", "un"] if tipo_item == "INSUMO" else ["un", "kg", "g"]
+        unidade = st.selectbox(
+            "Unidade de Medida *",
+            options=unidades_disponiveis,
+            format_func=lambda u: LABELS_UNIDADE[u],
+        )
+        cfg = _config_input_medida(unidade)
 
-            if tipo_item == "INSUMO":
-                custo_unit = st.number_input("Custo Unitário Estimado (R$)", min_value=0.0, step=0.50, format="%.2f")
-                preco_venda = 0.0
-            else:
-                st.info("O custo de produção será calculado automaticamente pela Ficha Técnica.")
-                custo_unit = 0.0
-                preco_venda = st.number_input("Preço de Venda (R$) *", min_value=0.0, step=0.50, format="%.2f")
+        if tipo_item == "INSUMO":
+            with st.form("form_novo_insumo", clear_on_submit=True):
+                nome_item = st.text_input("Nome do Insumo *", placeholder="Ex: Farinha de Trigo Tipo 1, Fermento")
+                custo_unit = st.number_input(
+                    f"Custo de Compra por {unidade} (R$) *",
+                    min_value=0.0,
+                    step=0.50,
+                    format="%.2f",
+                )
+                estoque_inicial = st.number_input(
+                    f"Quantidade Disponível Agora ({unidade}) — {cfg['exemplo']}",
+                    min_value=0.0,
+                    step=cfg["step"],
+                    format=cfg["format"],
+                )
+                estoque_min = st.number_input(
+                    f"Estoque Mínimo para Reposição ({unidade})",
+                    min_value=0.0,
+                    step=cfg["step"],
+                    format=cfg["format"],
+                )
 
-            submitted_item = st.form_submit_button("Salvar Item", type="primary", use_container_width=True)
-            if submitted_item: 
-                if not nome_item.strip():
-                    st.warning("Informe o nome do item.")
-                elif tipo_item == "PRODUTO ACABADO" and preco_venda <= 0:
-                    st.warning("Infome um preço de venda maior que zero para o produto acabado.")
-                else: 
-                    try:
-                        repo.criar_item(nome_item, tipo_item, unidade, estoque_min, custo_unit, preco_venda)
-                        st.success(f"Item '{nome_item}' cadastrado com sucesso!")
-                        st.rerun()
-                    except Exception as e:
-                        st.error(f"Erro ao cadastrar item: {e}")
+                if st.form_submit_button("Salvar Insumo", type="primary", use_container_width=True):
+                    if not nome_item.strip():
+                        st.warning("Informe o nome do insumo.")
+                    else:
+                        try:
+                            repo.criar_item(
+                                nome=nome_item,
+                                tipo="INSUMO",
+                                unidade_medida=unidade,
+                                estoque_atual=estoque_inicial,
+                                estoque_minimo=estoque_min,
+                                custo_unitario=custo_unit,
+                                preco_venda=0.0,
+                            )
+                            st.success(f"Insumo '{nome_item}' cadastrado com {_formatar_qtd(estoque_inicial, unidade)} em estoque!")
+                            st.rerun()
+                        except Exception as e:
+                            st.error(f"Erro ao cadastrar insumo: {e}")
+
+        else:
+            with st.form("form_novo_produto", clear_on_submit=True):
+                nome_item = st.text_input("Nome do Produto *", placeholder="Ex: Pão Francês, Bolo de Cenoura")
+                preco_venda = st.number_input(
+                    f"Preço de Venda por {unidade} (R$) *",
+                    min_value=0.0,
+                    step=0.50,
+                    format="%.2f",
+                )
+                estoque_inicial = st.number_input(
+                    f"Quantidade Pronta na Vitrine Agora ({unidade}) — {cfg['exemplo']}",
+                    min_value=0.0,
+                    step=cfg["step"],
+                    format=cfg["format"],
+                )
+                estoque_min = st.number_input(
+                    f"Estoque Mínimo na Vitrine ({unidade})",
+                    min_value=0.0,
+                    step=cfg["step"],
+                    format=cfg["format"],
+                )
+                st.caption("💡 O custo unitário será calculado automaticamente ao vincular os ingredientes na aba Ficha Técnica.")
+
+                if st.form_submit_button("Salvar Produto Acabado", type="primary", use_container_width=True):
+                    if not nome_item.strip():
+                        st.warning("Informe o nome do produto.")
+                    elif preco_venda <= 0:
+                        st.warning("Informe um preço de venda maior que zero.")
+                    else:
+                        try:
+                            repo.criar_item(
+                                nome=nome_item,
+                                tipo="PRODUTO_ACABADO",
+                                unidade_medida=unidade,
+                                estoque_atual=estoque_inicial,
+                                estoque_minimo=estoque_min,
+                                custo_unitario=0.0,
+                                preco_venda=preco_venda,
+                            )
+                            st.success(f"Produto '{nome_item}' cadastrado com {_formatar_qtd(estoque_inicial, unidade)} disponíveis!")
+                            st.rerun()
+                        except Exception as e:
+                            st.error(f"Erro ao cadastrar produto: {e}")
 
     with col_lista:
         st.subheader("Itens Cadastrados")
@@ -62,43 +153,101 @@ with tab_itens:
 
         if df_itens.empty:
             st.info("Nenhum insumo ou produto cadastrado ainda.")
-        else: 
-            sub_insumos, sub_produtos = st.tabs(["Insumos", "Produtos Acabados"])
+        else:
+            sub_insumos, sub_produtos = st.tabs(["🌾 Insumos (Matéria-Prima)", "🥖 Produtos Acabados (Vitrine)"])
 
             with sub_insumos:
-                df_ins = df_itens[df_itens["tipo"] == "INSUMO"]
-                st.dataframe(
-                    df_ins[["id", "nome", "unidade_medida", "estoque_atual", "estoque_minimo", "custo_unitario", "ativo"]],
-                    use_container_width=True,
-                    hide_index=True,
-                )
+                df_ins = df_itens[df_itens["tipo"] == "INSUMO"].copy()
+                if df_ins.empty:
+                    st.info("Nenhum insumo cadastrado.")
+                else:
+                    df_ins["disponivel"] = df_ins.apply(lambda r: _formatar_qtd(r["estoque_atual"], r["unidade_medida"]), axis=1)
+                    df_ins["minimo"] = df_ins.apply(lambda r: _formatar_qtd(r["estoque_minimo"], r["unidade_medida"]), axis=1)
+                    st.dataframe(
+                        df_ins[["id", "nome", "disponivel", "minimo", "custo_unitario", "ativo"]],
+                        column_config={
+                            "id": "ID",
+                            "nome": "Insumo",
+                            "disponivel": "Em Estoque",
+                            "minimo": "Estoque Mín.",
+                            "custo_unitario": st.column_config.NumberColumn("Custo Unit.", format="R$ %.2f"),
+                            "ativo": "Ativo",
+                        },
+                        use_container_width=True,
+                        hide_index=True,
+                    )
 
             with sub_produtos:
-                df_prod = df_itens[df_itens["tipo"] == "PRODUTO_ACABADO"]
-                st.dataframe(
-                    df_prod[["id", "nome", "unidade_medida", "estoque_atual", "estoque_minimo", "custo_unitario", "preco_venda", "ativo"]],
-                    use_container_width=True,
-                    hide_index=True,
-                )
+                df_prod = df_itens[df_itens["tipo"] == "PRODUTO_ACABADO"].copy()
+                if df_prod.empty:
+                    st.info("Nenhum produto acabado cadastrado.")
+                else:
+                    df_prod["disponivel"] = df_prod.apply(lambda r: _formatar_qtd(r["estoque_atual"], r["unidade_medida"]), axis=1)
+                    df_prod["minimo"] = df_prod.apply(lambda r: _formatar_qtd(r["estoque_minimo"], r["unidade_medida"]), axis=1)
+                    st.dataframe(
+                        df_prod[["id", "nome", "disponivel", "minimo", "custo_unitario", "preco_venda", "ativo"]],
+                        column_config={
+                            "id": "ID",
+                            "nome": "Produto",
+                            "disponivel": "Disponível",
+                            "minimo": "Mín. Vitrine",
+                            "custo_unitario": st.column_config.NumberColumn("Custo Receita", format="R$ %.2f"),
+                            "preco_venda": st.column_config.NumberColumn("Preço Venda", format="R$ %.2f"),
+                            "ativo": "Ativo",
+                        },
+                        use_container_width=True,
+                        hide_index=True,
+                    )
 
-            with st.expander("Editar ou Inativar Item"):
-                opcoes_itens = {f"#{row['id']} - {row['nome']} ({row['tipo']})": row for _, row in df_itens.iterrows()}
+            with st.expander("✏️ Editar Item ou Ajustar Estoque"):
+                opcoes_itens = {
+                    f"#{row['id']} - {row['nome']} ({'Insumo' if row['tipo'] == 'INSUMO' else 'Produto'})": row
+                    for _, row in df_itens.iterrows()
+                }
                 escolha_item = st.selectbox("Selecione o item", list(opcoes_itens.keys()), key="sel_edit_item")
                 item_sel = opcoes_itens[escolha_item]
 
+                unidades_edit = ["kg", "g", "L", "ml", "un"] if item_sel["tipo"] == "INSUMO" else ["un", "kg", "g"]
+                idx_un = unidades_edit.index(item_sel["unidade_medida"]) if item_sel["unidade_medida"] in unidades_edit else 0
+                e_un = st.selectbox(
+                    "Unidade de Medida",
+                    unidades_edit,
+                    index=idx_un,
+                    format_func=lambda u: LABELS_UNIDADE[u],
+                    key="edit_un_item",
+                )
+                cfg_edit = _config_input_medida(e_un)
+
                 with st.form("form_edit_item"):
                     e_nome = st.text_input("Nome", value=item_sel["nome"])
-                    unidades = ["kg", "g", "L", "ml", "un"]
-                    idx_un = unidades.index(item_sel["unidade_medida"]) if item_sel["unidade_medida"] in unidades else 0
-                    e_un = st.selectbox("Unidade", unidades, index=idx_un)
-                    e_min = st.number_input("Estoque Mínimo", min_value=0.0, value=float(item_sel["estoque_minimo"]), format="%.3f")
-                    e_custo = st.number_input("Custo Unitário (R$)", min_value=0.0, value=float(item_sel["custo_unitario"]), format="%.2f")
-                    e_preco = st.number_input("Preço de Venda (R$)", min_value=0.0, value=float(item_sel["preco_venda"]), format="%.2f")
+                    e_atual = st.number_input(
+                        f"Quantidade Disponível em Estoque ({e_un})",
+                        min_value=0.0,
+                        value=float(item_sel["estoque_atual"]),
+                        step=cfg_edit["step"],
+                        format=cfg_edit["format"],
+                    )
+                    e_min = st.number_input(
+                        f"Estoque Mínimo ({e_un})",
+                        min_value=0.0,
+                        value=float(item_sel["estoque_minimo"]),
+                        step=cfg_edit["step"],
+                        format=cfg_edit["format"],
+                    )
+
+                    if item_sel["tipo"] == "INSUMO":
+                        e_custo = st.number_input("Custo de Compra (R$)", min_value=0.0, value=float(item_sel["custo_unitario"]), format="%.2f")
+                        e_preco = 0.0
+                    else:
+                        e_custo = float(item_sel["custo_unitario"])
+                        st.info(f"Custo atual calculado pela Ficha Técnica: **R$ {e_custo:.2f}**")
+                        e_preco = st.number_input("Preço de Venda (R$)", min_value=0.0, value=float(item_sel["preco_venda"]), format="%.2f")
+
                     e_ativo = st.checkbox("Item Ativo", value=bool(item_sel["ativo"]))
 
-                    if st.form_submit_button("Atualizar Item"):
+                    if st.form_submit_button("Salvar Alterações", type="primary"):
                         try:
-                            repo.atualizar_item(int(item_sel["id"]), e_nome, e_un, e_min, e_custo, e_preco, e_ativo)
+                            repo.atualizar_item(int(item_sel["id"]), e_nome, e_un, e_atual, e_min, e_custo, e_preco, e_ativo)
                             st.success("Item atualizado com sucesso!")
                             st.rerun()
                         except Exception as e:
@@ -116,7 +265,7 @@ with tab_ficha:
     if df_produtos_ativos.empty or df_insumos_ativos.empty:
         st.warning("Cadastre pelo menos um Produto Acabado e um Insumo na aba anterior para montar a Ficha Técnica.")
     else:
-        mapa_produtos = {f"{r['nome']} (un: {r['unidade_medida']})": r for _, r in df_produtos_ativos.iterrows()}
+        mapa_produtos = {f"{r['nome']} (unid. venda: {r['unidade_medida']})": r for _, r in df_produtos_ativos.iterrows()}
         prod_escolhido_label = st.selectbox("Selecione o Produto Acabado", list(mapa_produtos.keys()))
         produto_atual = mapa_produtos[prod_escolhido_label]
         produto_id = int(produto_atual["id"])
@@ -131,13 +280,15 @@ with tab_ficha:
             }
             ins_escolhido_label = st.selectbox("Insumo", list(mapa_insumos.keys()))
             insumo_atual = mapa_insumos[ins_escolhido_label]
+            un_insumo = insumo_atual["unidade_medida"]
+            cfg_rec = _config_input_medida(un_insumo)
 
             with st.form("form_ficha_tecnica", clear_on_submit=True):
                 qtd_nec = st.number_input(
-                    f"Quantidade necessária ({insumo_atual['unidade_medida']}) para 1 {produto_atual['unidade_medida']}",
-                    min_value=0.001,
-                    step=0.050,
-                    format="%.3f",
+                    f"Quantidade necessária ({un_insumo}) — {cfg_rec['exemplo']}",
+                    min_value=cfg_rec["min"],
+                    step=cfg_rec["step"],
+                    format=cfg_rec["format"],
                 )
                 if st.form_submit_button("Salvar na Receita", type="primary", use_container_width=True):
                     try:
@@ -154,8 +305,17 @@ with tab_ficha:
             if df_receita.empty:
                 st.info("Este produto ainda não possui ingredientes vinculados.")
             else:
+                df_receita["qtd_formatada"] = df_receita.apply(
+                    lambda r: _formatar_qtd(r["quantidade_necessaria"], r["unidade"]), axis=1
+                )
                 st.dataframe(
-                    df_receita[["insumo", "unidade", "quantidade_necessaria", "custo_insumo", "subtotal_custo"]],
+                    df_receita[["insumo", "qtd_formatada", "custo_insumo", "subtotal_custo"]],
+                    column_config={
+                        "insumo": "Ingrediente",
+                        "qtd_formatada": "Quantidade",
+                        "custo_insumo": st.column_config.NumberColumn("Custo Base", format="R$ %.2f"),
+                        "subtotal_custo": st.column_config.NumberColumn("Custo na Receita", format="R$ %.2f"),
+                    },
                     use_container_width=True,
                     hide_index=True,
                 )
@@ -170,7 +330,10 @@ with tab_ficha:
                 m3.metric("Margem Bruta Unitária", f"R$ {margem:.2f}")
 
                 with st.expander("🗑️ Remover Ingrediente da Receita"):
-                    opcoes_rem = {f"{r['insumo']} ({r['quantidade_necessaria']} {r['unidade']})": int(r["id"]) for _, r in df_receita.iterrows()}
+                    opcoes_rem = {
+                        f"{r['insumo']} ({_formatar_qtd(r['quantidade_necessaria'], r['unidade'])})": int(r["id"])
+                        for _, r in df_receita.iterrows()
+                    }
                     ing_rem = st.selectbox("Selecione o ingrediente para remover", list(opcoes_rem.keys()))
                     if st.button("Remover Ingrediente", type="secondary"):
                         try:
@@ -263,7 +426,7 @@ with tab_clientes:
         else:
             st.dataframe(df_cli.drop(columns=["criado_em"]), use_container_width=True, hide_index=True)
 
-            with st.expander("Editar Cliente"):
+            with st.expander("✏️ Editar Cliente"):
                 op_cli = {f"#{r['id']} - {r['nome']}": r for _, r in df_cli.iterrows()}
                 sel_cli = op_cli[st.selectbox("Cliente", list(op_cli.keys()))]
                 with st.form("form_edit_cli"):
@@ -278,4 +441,4 @@ with tab_clientes:
                             st.success("Cliente atualizado!")
                             st.rerun()
                         except Exception as e:
-                            st.error(f"Erro ao atualizar: {e}") 
+                            st.error(f"Erro ao atualizar: {e}")

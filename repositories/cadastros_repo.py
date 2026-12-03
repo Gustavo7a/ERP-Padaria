@@ -2,14 +2,17 @@ import pandas as pd
 from sqlalchemy import text
 from database.connection import get_engine
 
+
 def _query_df(sql: str, params: dict | None = None) -> pd.DataFrame:
     engine = get_engine()
-    with engine.connect() as conn: 
+    with engine.connect() as conn:
         result = conn.execute(text(sql), params or {})
         rows = result.mappings().all()
         return pd.DataFrame(rows)
 
-# Fornecedores
+
+
+# FORNECEDORES
 
 def listar_fornecedores(apenas_ativos: bool = False) -> pd.DataFrame:
     filtro = "WHERE ativo = TRUE" if apenas_ativos else ""
@@ -21,44 +24,48 @@ def listar_fornecedores(apenas_ativos: bool = False) -> pd.DataFrame:
     """
     return _query_df(sql)
 
-def criar_fornecedor(nome: str, cnpj_cpf: str, telefone: str, email: str): 
+
+def criar_fornecedor(nome: str, cnpj_cpf: str, telefone: str, email: str):
     engine = get_engine()
     sql = text("""
         INSERT INTO fornecedores (nome, cnpj_cpf, telefone, email)
-        VALUES (:nome, :cnpj_cpf, :telefone, :email)
-    """)
-    with engine.begin() as conn: 
-        conn.execute(sql, {
-            "nome": nome.strip(), 
-            "cnpj_cpf": cnpj_cpf.strip() or None, 
-            "telefone": telefone.strip() or None, 
-            "email": email.strip() or None,
-        })
-
-def atualizar_fornecedor(id: int, nome: str, cnpj_cpf: str, telefone: str, email: str, ativo: bool):
-    engine = get_engine()
-    sql = text("""
-        UPDATE fornecedores
-        SET nome = :nome, 
-            cnpj_cpf = :cnpj_cpf, 
-            telefone = :telefone, 
-            email = :email, 
-            ativo = :ativo
-        WHERE id = :id
+        VALUES (:nome, :cnpj_cpf, :telefone, :email);
     """)
     with engine.begin() as conn:
         conn.execute(sql, {
-            "id": id,
             "nome": nome.strip(),
             "cnpj_cpf": cnpj_cpf.strip() or None,
             "telefone": telefone.strip() or None,
             "email": email.strip() or None,
-            "ativo": ativo
         })
 
-# Clientes
 
-def listar_clientes(apenas_ativos: bool = False) -> pd.DataFrame: 
+def atualizar_fornecedor(fornecedor_id: int, nome: str, cnpj_cpf: str, telefone: str, email: str, ativo: bool):
+    engine = get_engine()
+    sql = text("""
+        UPDATE fornecedores
+        SET nome = :nome,
+            cnpj_cpf = :cnpj_cpf,
+            telefone = :telefone,
+            email = :email,
+            ativo = :ativo
+        WHERE id = :id;
+    """)
+    with engine.begin() as conn:
+        conn.execute(sql, {
+            "id": fornecedor_id,
+            "nome": nome.strip(),
+            "cnpj_cpf": cnpj_cpf.strip() or None,
+            "telefone": telefone.strip() or None,
+            "email": email.strip() or None,
+            "ativo": ativo,
+        })
+
+
+
+# CLIENTES
+
+def listar_clientes(apenas_ativos: bool = False) -> pd.DataFrame:
     filtro = "WHERE ativo = TRUE" if apenas_ativos else ""
     sql = f"""
         SELECT id, nome, cpf_cnpj, telefone, email, ativo, criado_em
@@ -68,21 +75,23 @@ def listar_clientes(apenas_ativos: bool = False) -> pd.DataFrame:
     """
     return _query_df(sql)
 
+
 def criar_cliente(nome: str, cpf_cnpj: str, telefone: str, email: str):
     engine = get_engine()
     sql = text("""
         INSERT INTO clientes (nome, cpf_cnpj, telefone, email)
-        VALUES (:nome, :cpf_cnpj, :telefone, :email)
+        VALUES (:nome, :cpf_cnpj, :telefone, :email);
     """)
     with engine.begin() as conn:
         conn.execute(sql, {
             "nome": nome.strip(),
             "cpf_cnpj": cpf_cnpj.strip() or None,
             "telefone": telefone.strip() or None,
-            "email": email.strip() or None
+            "email": email.strip() or None,
         })
 
-def atualizar_cliente(id: int, nome: str, cpf_cnpj: str, telefone: str, email: str, ativo: bool):
+
+def atualizar_cliente(cliente_id: int, nome: str, cpf_cnpj: str, telefone: str, email: str, ativo: bool):
     engine = get_engine()
     sql = text("""
         UPDATE clientes
@@ -91,19 +100,21 @@ def atualizar_cliente(id: int, nome: str, cpf_cnpj: str, telefone: str, email: s
             telefone = :telefone,
             email = :email,
             ativo = :ativo
-        WHERE id = :id
+        WHERE id = :id;
     """)
     with engine.begin() as conn:
         conn.execute(sql, {
-            "id": id,
+            "id": cliente_id,
             "nome": nome.strip(),
             "cpf_cnpj": cpf_cnpj.strip() or None,
             "telefone": telefone.strip() or None,
             "email": email.strip() or None,
-            "ativo": ativo
+            "ativo": ativo,
         })
 
-# ITENS (INSUMOS E PRODUTOS ACABADOS)
+
+
+# ITENS 
 
 def listar_itens(tipo: str | None = None, apenas_ativos: bool = False) -> pd.DataFrame:
     condicoes = []
@@ -124,48 +135,70 @@ def listar_itens(tipo: str | None = None, apenas_ativos: bool = False) -> pd.Dat
     """
     return _query_df(sql, params)
 
-def criar_item(nome: str, tipo: str, unidade_medida: str, estoque_minimo: float, custo_unitario: float, preco_venda: float):
+
+def criar_item(
+    nome: str,
+    tipo: str,
+    unidade_medida: str,
+    estoque_atual: float,
+    estoque_minimo: float,
+    custo_unitario: float,
+    preco_venda: float,
+):
     engine = get_engine()
     sql = text("""
-        INSERT INTO itens (nome, tipo, unidade_medida, estoque_minimo, custo_unitario, preco_venda)
-        VALUES (:nome, :tipo, :unidade_medida, :estoque_minimo, :custo_unitario, :preco_venda)
+        INSERT INTO itens (nome, tipo, unidade_medida, estoque_atual, estoque_minimo, custo_unitario, preco_venda)
+        VALUES (:nome, :tipo, :unidade_medida, :estoque_atual, :estoque_minimo, :custo_unitario, :preco_venda);
     """)
     with engine.begin() as conn:
         conn.execute(sql, {
             "nome": nome.strip(),
             "tipo": tipo,
             "unidade_medida": unidade_medida,
+            "estoque_atual": estoque_atual,
             "estoque_minimo": estoque_minimo,
             "custo_unitario": custo_unitario,
-            "preco_venda": preco_venda
+            "preco_venda": preco_venda,
         })
 
-def atualizar_item(id: int, nome: str, tipo: str, unidade_medida: str, estoque_minimo: float, custo_unitario: float, preco_venda: float, ativo: bool):
+
+def atualizar_item(
+    item_id: int,
+    nome: str,
+    unidade_medida: str,
+    estoque_atual: float,
+    estoque_minimo: float,
+    custo_unitario: float,
+    preco_venda: float,
+    ativo: bool,
+):
     engine = get_engine()
     sql = text("""
         UPDATE itens
         SET nome = :nome,
-            tipo = :tipo,
             unidade_medida = :unidade_medida,
+            estoque_atual = :estoque_atual,
             estoque_minimo = :estoque_minimo,
             custo_unitario = :custo_unitario,
             preco_venda = :preco_venda,
             ativo = :ativo
-        WHERE id = :id
+        WHERE id = :id;
     """)
     with engine.begin() as conn:
         conn.execute(sql, {
-            "id": id,
+            "id": item_id,
             "nome": nome.strip(),
-            "tipo": tipo,
             "unidade_medida": unidade_medida,
+            "estoque_atual": estoque_atual,
             "estoque_minimo": estoque_minimo,
             "custo_unitario": custo_unitario,
             "preco_venda": preco_venda,
-            "ativo": ativo
+            "ativo": ativo,
         })
 
-# FICHA TÉCNICA
+
+
+# FICHA TÉCNICA 
 
 def _recalcular_custo_produto(conn, produto_id: int):
     """Atualiza o custo_unitario do produto acabado com base na soma dos insumos da receita."""
