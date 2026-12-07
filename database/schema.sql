@@ -31,6 +31,15 @@ CREATE TABLE itens (
     criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP 
 );
 
+CREATE TABLE fornecedor_itens (
+    id SERIAL PRIMARY KEY,
+    fornecedor_id INT NOT NULL REFERENCES fornecedores(id) ON DELETE CASCADE,
+    insumo_id INT NOT NULL REFERENCES itens(id) ON DELETE CASCADE,
+    preco_unitario NUMERIC(10, 2) NOT NULL CHECK (preco_unitario >= 0),
+    atualizado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_fornecedor_insumo UNIQUE (fornecedor_id, insumo_id)
+);
+
 CREATE TABLE ficha_tecnica (
     id SERIAL PRIMARY KEY, 
     produto_id INT NOT NULL REFERENCES itens(id) ON DELETE CASCADE,
@@ -66,7 +75,7 @@ CREATE TABLE ordens_producao (
 
 CREATE TABLE vendas (
     id SERIAL PRIMARY KEY, 
-    cliente_id INT NOT NULL REFERENCES clientes(id) ON DELETE SET NULL, 
+    cliente_id INT REFERENCES clientes(id) ON DELETE SET NULL, 
     valor_total NUMERIC(10, 2) NOT NULL CHECK (valor_total >= 0), 
     forma_pagamento VARCHAR(50) NOT NULL, 
     data_venda TIMESTAMP DEFAULT CURRENT_TIMESTAMP, 
@@ -84,7 +93,16 @@ CREATE TABLE itens_venda (
 CREATE TABLE movimentacoes_estoque (
     id SERIAL PRIMARY KEY, 
     item_id INT NOT NULL REFERENCES itens(id) ON DELETE RESTRICT, 
-    tipo_movimentacao VARCHAR(50) NOT NULL CHECK (tipo_movimentacao IN ('ENTRADA_COMPRA', 'SAIDA_PRODUCAO', 'ENTRADA_PRODUCAO')), 
+    tipo_movimentacao VARCHAR(50) NOT NULL CHECK (
+        tipo_movimentacao IN (
+            'ENTRADA_COMPRA',
+            'SAIDA_PRODUCAO',
+            'ENTRADA_PRODUCAO',
+            'SAIDA_VENDA',
+            'AJUSTE_ENTRADA',
+            'AJUSTE_SAIDA'
+        )
+    ), 
     quantidade NUMERIC(10, 3) NOT NULL CHECK (quantidade > 0), 
     origem_modulo VARCHAR(50) NOT NULL, 
     origem_id INT NOT NULL, 
