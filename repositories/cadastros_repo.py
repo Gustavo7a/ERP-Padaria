@@ -255,3 +255,45 @@ def remover_ingrediente_ficha(ficha_id: int, produto_id: int):
     with engine.begin() as conn:
         conn.execute(sql, {"id": ficha_id})
         _recalcular_custo_produto(conn, produto_id)
+
+
+# CATÁLOGO DE ITENS POR FORNECEDOR
+
+def listar_itens_fornecedor(fornecedor_id: int) -> pd.DataFrame:
+    sql = """
+        SELECT fi.id,
+               fi.insumo_id,
+               i.nome AS insumo,
+               i.unidade_medida AS unidade,
+               fi.preco_unitario,
+               fi.atualizado_em
+        FROM fornecedor_itens fi
+        JOIN itens i ON i.id = fi.insumo_id
+        WHERE fi.fornecedor_id = :fornecedor_id
+        ORDER BY i.nome;
+    """
+    return _query_df(sql, {"fornecedor_id": fornecedor_id})
+
+
+def salvar_item_fornecedor(fornecedor_id: int, insumo_id: int, preco_unitario: float):
+    engine = get_engine()
+    sql = text("""
+        INSERT INTO fornecedor_itens (fornecedor_id, insumo_id, preco_unitario, atualizado_em)
+        VALUES (:fornecedor_id, :insumo_id, :preco_unitario, CURRENT_TIMESTAMP)
+        ON CONFLICT (fornecedor_id, insumo_id)
+        DO UPDATE SET preco_unitario = EXCLUDED.preco_unitario,
+                      atualizado_em = CURRENT_TIMESTAMP;
+    """)
+    with engine.begin() as conn:
+        conn.execute(sql, {
+            "fornecedor_id": fornecedor_id,
+            "insumo_id": insumo_id,
+            "preco_unitario": preco_unitario,
+        })
+
+
+def remover_item_fornecedor(vinculo_id: int):
+    engine = get_engine()
+    sql = text("DELETE FROM fornecedor_itens WHERE id = :id;")
+    with engine.begin() as conn:
+        conn.execute(sql, {"id": vinculo_id})

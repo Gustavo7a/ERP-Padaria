@@ -345,6 +345,7 @@ with tab_ficha:
 
 
 
+
 # ABA 3: FORNECEDORES
 
 with tab_fornecedores:
@@ -378,7 +379,7 @@ with tab_fornecedores:
 
             with st.expander("✏️ Editar Fornecedor"):
                 op_forn = {f"#{r['id']} - {r['nome']}": r for _, r in df_forn.iterrows()}
-                sel_forn = op_forn[st.selectbox("Fornecedor", list(op_forn.keys()))]
+                sel_forn = op_forn[st.selectbox("Fornecedor", list(op_forn.keys()), key="sel_edit_forn")]
                 with st.form("form_edit_forn"):
                     ef_nome = st.text_input("Nome", value=sel_forn["nome"])
                     ef_doc = st.text_input("CNPJ / CPF", value=sel_forn["cnpj_cpf"] or "")
@@ -393,6 +394,78 @@ with tab_fornecedores:
                         except Exception as e:
                             st.error(f"Erro ao atualizar: {e}")
 
+    
+    # CATÁLOGO DE INSUMOS OFERECIDOS PELO FORNECEDOR
+    
+    st.divider()
+    st.subheader("📦 Catálogo de Insumos Fornecidos & Preços")
+    df_forn_ativos = repo.listar_fornecedores(apenas_ativos=True)
+    df_ins_ativos = repo.listar_itens(tipo="INSUMO", apenas_ativos=True)
+
+    if df_forn_ativos.empty or df_ins_ativos.empty:
+        st.info("Cadastre pelo menos um fornecedor e um insumo ativos para vincular preços de fornecimento.")
+    else:
+        mapa_forn_cat = {f"#{r['id']} - {r['nome']}": r for _, r in df_forn_ativos.iterrows()}
+        forn_cat_label = st.selectbox("Selecione o Fornecedor para gerenciar o catálogo", list(mapa_forn_cat.keys()))
+        forn_cat_atual = mapa_forn_cat[forn_cat_label]
+        forn_cat_id = int(forn_cat_atual["id"])
+
+        col_cat1, col_cat2 = st.columns([1, 2], gap="large")
+
+        with col_cat1:
+            st.markdown("#### Vincular / Atualizar Preço")
+            mapa_ins_cat = {f"{r['nome']} ({r['unidade_medida']})": r for _, r in df_ins_ativos.iterrows()}
+            ins_cat_label = st.selectbox("Insumo fornecido", list(mapa_ins_cat.keys()), key="sel_ins_cat")
+            ins_cat_atual = mapa_ins_cat[ins_cat_label]
+
+            with st.form("form_catalogo_fornecedor", clear_on_submit=True):
+                preco_forn = st.number_input(
+                    f"Preço cobrado por {ins_cat_atual['unidade_medida']} (R$) *",
+                    min_value=0.01,
+                    value=max(float(ins_cat_atual["custo_unitario"]), 0.01),
+                    step=0.50,
+                    format="%.2f",
+                )
+                if st.form_submit_button("Salvar no Catálogo", type="primary", use_container_width=True):
+                    try:
+                        repo.salvar_item_fornecedor(forn_cat_id, int(ins_cat_atual["id"]), preco_forn)
+                        st.success(f"Preço de '{ins_cat_atual['nome']}' vinculado a {forn_cat_atual['nome']}!")
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"Erro ao salvar catálogo: {e}")
+
+        with col_cat2:
+            st.markdown(f"#### Itens fornecidos por **{forn_cat_atual['nome']}**")
+            df_cat = repo.listar_itens_fornecedor(forn_cat_id)
+
+            if df_cat.empty:
+                st.info("Este fornecedor ainda não possui insumos vinculados.")
+            else:
+                st.dataframe(
+                    df_cat[["insumo", "unidade", "preco_unitario", "atualizado_em"]],
+                    column_config={
+                        "insumo": "Insumo",
+                        "unidade": "Unid.",
+                        "preco_unitario": st.column_config.NumberColumn("Preço Ofertado", format="R$ %.2f"),
+                        "atualizado_em": st.column_config.DatetimeColumn("Atualizado em", format="DD/MM/YYYY HH:mm"),
+                    },
+                    use_container_width=True,
+                    hide_index=True,
+                )
+
+                with st.expander("🗑️ Remover Insumo do Catálogo"):
+                    op_rem_cat = {
+                        f"{r['insumo']} (R$ {float(r['preco_unitario']):.2f}/{r['unidade']})": int(r["id"])
+                        for _, r in df_cat.iterrows()
+                    }
+                    item_rem_cat = st.selectbox("Selecione o item para remover", list(op_rem_cat.keys()))
+                    if st.button("Remover do Catálogo", type="secondary"):
+                        try:
+                            repo.remover_item_fornecedor(op_rem_cat[item_rem_cat])
+                            st.success("Item removido do catálogo do fornecedor!")
+                            st.rerun()
+                        except Exception as e:
+                            st.error(f"Erro ao remover: {e}")
 
 
 # ABA 4: CLIENTES
