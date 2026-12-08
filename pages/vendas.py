@@ -6,7 +6,7 @@ from repositories import cadastros_repo
 from repositories import vendas_repo as repo
 
 st.set_page_config(page_title="Vendas (PDV) | ERP Padaria", page_icon="🛍️", layout="wide")
-exigir_autenticacao()
+usuario = exigir_autenticacao(["ADMIN"], ["CAIXA"])
 
 
 def _obter_email_usuario() -> str:

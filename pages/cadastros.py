@@ -1,9 +1,10 @@
 import streamlit as st
 from services.auth_service import exigir_autenticacao
 from repositories import cadastros_repo as repo
+from repositories import usuarios_repo
 
 st.set_page_config(page_title="Cadastros | ERP Padaria", page_icon="📋", layout="wide")
-exigir_autenticacao()
+usuario = exigir_autenticacao(["ADMIN"])
 
 LABELS_UNIDADE = {
     "kg": "kg (Quilograma)",
@@ -30,13 +31,14 @@ def _formatar_qtd(valor, unidade: str) -> str:
 
 
 st.title("📋 Módulo de Cadastros Base")
-st.caption("Gerenciamento de insumos, produtos acabados, fichas técnicas, fornecedores e clientes.")
+st.caption("Gerenciamento de insumos, produtos acabados, fichas técnicas, fornecedores, clientes e permissões de acesso.")
 
-tab_itens, tab_ficha, tab_fornecedores, tab_clientes = st.tabs([
+tab_itens, tab_ficha, tab_fornecedores, tab_clientes, tab_usuarios = st.tabs([
     "🌾 Insumos & Produtos",
     "📜 Ficha Técnica (Receitas)",
     "🚚 Fornecedores",
     "👥 Clientes",
+    "🔐 Usuários & Permissões",
 ])
 
 
@@ -254,8 +256,7 @@ with tab_itens:
                             st.error(f"Erro ao atualizar item: {e}")
 
 
-
-# ABA 2: FICHA TÉCNICA 
+# ABA 2: FICHA TÉCNICA
 
 with tab_ficha:
     st.subheader("Composição de Receitas (Insumos por 1 Unidade Produzida)")
@@ -344,8 +345,6 @@ with tab_ficha:
                             st.error(f"Erro ao remover: {e}")
 
 
-
-
 # ABA 3: FORNECEDORES
 
 with tab_fornecedores:
@@ -394,9 +393,7 @@ with tab_fornecedores:
                         except Exception as e:
                             st.error(f"Erro ao atualizar: {e}")
 
-    
     # CATÁLOGO DE INSUMOS OFERECIDOS PELO FORNECEDOR
-    
     st.divider()
     st.subheader("📦 Catálogo de Insumos Fornecidos & Preços")
     df_forn_ativos = repo.listar_fornecedores(apenas_ativos=True)
@@ -515,3 +512,94 @@ with tab_clientes:
                             st.rerun()
                         except Exception as e:
                             st.error(f"Erro ao atualizar: {e}")
+
+
+# ABA 5: USUÁRIOS & PERMISSÕES
+
+with tab_usuarios:
+    col_u1, col_u2 = st.columns([1, 2], gap="large")
+
+    with col_u1:
+        st.subheader("Liberar Acesso")
+        with st.form("form_novo_usuario", clear_on_submit=True):
+            u_nome = st.text_input("Nome do Colaborador *", placeholder="Ex: Maria Silva")
+            u_email = st.text_input("E-mail Google *", placeholder="colaborador@gmail.com")
+            u_perfil = st.selectbox(
+                "Perfil de Acesso *",
+                options=["CAIXA", "PRODUCAO", "ADMIN"],
+                format_func=lambda p: {
+                    "ADMIN": "ADMIN (Acesso Total)",
+                    "CAIXA": "CAIXA (Vendas / PDV)",
+                    "PRODUCAO": "PRODUCAO (Produção / Estoque)",
+                }[p],
+            )
+            st.caption("💡 O colaborador deve acessar o sistema usando exatamente esta conta Google.")
+
+            if st.form_submit_button("Cadastrar / Atualizar Usuário", type="primary", use_container_width=True):
+                if not u_nome.strip() or "@" not in u_email:
+                    st.warning("Informe um nome válido e um endereço de e-mail Google.")
+                else:
+                    try:
+                        usuarios_repo.salvar_usuario(u_email, u_nome, u_perfil, ativo=True)
+                        st.success(f"Acesso liberado para {u_nome.strip()} ({u_perfil})!")
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"Erro ao salvar usuário: {e}")
+
+    with col_u2:
+        st.subheader("Colaboradores Cadastrados")
+        df_usuarios = usuarios_repo.listar_usuarios()
+
+        if df_usuarios.empty:
+            st.info("Nenhum colaborador cadastrado.")
+        else:
+            st.dataframe(
+                df_usuarios[["id", "nome", "email", "perfil", "ativo"]],
+                column_config={
+                    "id": "ID",
+                    "nome": "Colaborador",
+                    "email": "E-mail Google",
+                    "perfil": "Perfil",
+                    "ativo": st.column_config.CheckboxColumn("Ativo"),
+                },
+                use_container_width=True,
+                hide_index=True,
+            )
+
+            with st.expander("✏️ Alterar Perfil ou Status"):
+                op_usuarios = {
+                    f"#{r['id']} - {r['nome']} ({r['email']}) [{r['perfil']}]": r
+                    for _, r in df_usuarios.iterrows()
+                }
+                sel_u_label = st.selectbox("Selecione o colaborador", list(op_usuarios.keys()), key="sel_edit_usuario")
+                u_sel = op_usuarios[sel_u_label]
+
+                with st.form("form_edit_usuario"):
+                    eu_perfil = st.selectbox(
+                        "Perfil de Acesso",
+                        options=["ADMIN", "CAIXA", "PRODUCAO"],
+                        index=["ADMIN", "CAIXA", "PRODUCAO"].index(u_sel["perfil"]),
+                        format_func=lambda p: {
+                            "ADMIN": "ADMIN (Acesso Total)",
+                            "CAIXA": "CAIXA (Vendas / PDV)",
+                            "PRODUCAO": "PRODUCAO (Produção / Estoque)",
+                        }[p],
+                    )
+                    eu_ativo = st.checkbox("Acesso Ativo", value=bool(u_sel["ativo"]))
+
+                    if st.form_submit_button("Salvar Alterações", type="primary"):
+                        era_admin_ativo = u_sel["perfil"] == "ADMIN" and bool(u_sel["ativo"])
+                        vai_deixar_de_ser_admin = eu_perfil != "ADMIN" or not eu_ativo
+                        eh_proprio_usuario = u_sel["email"].strip().lower() == usuario["email"].strip().lower()
+
+                        if eh_proprio_usuario and not eu_ativo:
+                            st.error("Você não pode desativar o seu próprio acesso enquanto está logado.")
+                        elif era_admin_ativo and vai_deixar_de_ser_admin and usuarios_repo.contar_admins_ativos() <= 1:
+                            st.error("Não é possível remover ou desativar o único Administrador ativo do sistema.")
+                        else:
+                            try:
+                                usuarios_repo.atualizar_permissao_usuario(int(u_sel["id"]), eu_perfil, eu_ativo)
+                                st.success("Permissões atualizadas com sucesso!")
+                                st.rerun()
+                            except Exception as e:
+                                st.error(f"Erro ao atualizar permissões: {e}")

@@ -4,7 +4,7 @@ from repositories import cadastros_repo
 from repositories import estoque_repo as repo
 
 st.set_page_config(page_title="Estoque | ERP Padaria", page_icon="📦", layout="wide")
-exigir_autenticacao()
+usuario = exigir_autenticacao(["ADMIN"], ["PRODUCAO"], ["CAIXA"])
 
 
 def _obter_email_usuario() -> str:
@@ -49,9 +49,9 @@ tab_posicao, tab_ajuste = st.tabs([
     "⚖️ Ajuste Manual / Perdas",
 ])
 
-# ==============================================================================
+
 # ABA 1: POSIÇÃO DE ESTOQUE & KARDEX
-# ==============================================================================
+
 with tab_posicao:
     st.subheader("Posição Atual de Inventário")
 
@@ -153,9 +153,9 @@ with tab_posicao:
             hide_index=True,
         )
 
-# ==============================================================================
+
 # ABA 2: AJUSTE MANUAL DE ESTOQUE (PERDAS, QUEBRAS E INVENTÁRIO)
-# ==============================================================================
+
 with tab_ajuste:
     st.subheader("Registrar Ajuste de Inventário ou Perda")
     st.caption("Use esta tela para registrar perdas de fornada, insumos vencidos ou acertos de contagem física.")

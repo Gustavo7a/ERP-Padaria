@@ -4,7 +4,7 @@ from services.auth_service import exigir_autenticacao
 from repositories import financeiro_repo as repo
 
 st.set_page_config(page_title="Financeiro | ERP Padaria", page_icon="💰", layout="wide")
-exigir_autenticacao()
+usuario = exigir_autenticacao(["ADMIN"])
 
 
 def _obter_email_usuario() -> str:
@@ -26,9 +26,9 @@ tab_fluxo, tab_lancamento = st.tabs([
     "➕ Novo Lançamento & Quitar Títulos",
 ])
 
-# ==============================================================================
+
 # ABA 1: FLUXO DE CAIXA & EXTRATO
-# ==============================================================================
+
 with tab_fluxo:
     st.subheader("Resumo de Caixa e Previsão")
     resumo = repo.obter_resumo_financeiro()
@@ -85,9 +85,9 @@ with tab_fluxo:
             hide_index=True,
         )
 
-# ==============================================================================
+
 # ABA 2: NOVO LANÇAMENTO AVULSO & BAIXA DE TÍTULOS PENDENTES
-# ==============================================================================
+
 with tab_lancamento:
     col_l1, col_l2 = st.columns([1.05, 1.35], gap="large")
 

@@ -4,7 +4,7 @@ from services.auth_service import exigir_autenticacao
 
 st.set_page_config(page_title="ERP Padaria Artesanal", layout="wide")
 
-exigir_autenticacao()
+usuario = exigir_autenticacao()
 
 st.title("ERP Padaria Artesanal")
 st.caption("Sistema de Gestão Integrado - UFAPE 2026.2")
