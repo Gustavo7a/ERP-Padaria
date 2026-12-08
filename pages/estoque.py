@@ -4,7 +4,7 @@ from repositories import cadastros_repo
 from repositories import estoque_repo as repo
 
 st.set_page_config(page_title="Estoque | ERP Padaria", page_icon="📦", layout="wide")
-usuario = exigir_autenticacao(["ADMIN"], ["PRODUCAO"], ["CAIXA"])
+usuario = exigir_autenticacao(["ADMIN", "PRODUCAO", "CAIXA"])
 
 
 def _obter_email_usuario() -> str:
